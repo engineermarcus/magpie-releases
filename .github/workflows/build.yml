@@ -81,6 +81,16 @@ jobs:
           curl -fL -o $B/armeabi-v7a/libtorrserver.so https://github.com/YouROK/TorrServer/releases/download/MatriX.151/TorrServer-android-arm7
           curl -fL -o $B/arm64-v8a/libtorrserver.so https://github.com/YouROK/TorrServer/releases/download/MatriX.151/TorrServer-android-arm64
 
+      - name: Fetch ffmpeg
+        run: |
+          B=src/magpie-frontend/android-client/app/libnode/bin/arm64-v8a
+          mkdir -p $B
+          curl -fL -o /tmp/ff.zip https://github.com/rhythmcache/ffmpeg-android/releases/download/build-264/ffmpeg-8.0-ee2eb6c-Static-android-arm64-v8a.zip
+          echo "a18551c916b3cb60c41930d0affdf44763497fe318ccec9555ab93097a9c28c8  /tmp/ff.zip" | sha256sum -c -
+          unzip -q /tmp/ff.zip ffmpeg.tar.xz -d /tmp
+          tar -xJf /tmp/ffmpeg.tar.xz -C /tmp bin/ffmpeg
+          install -m 755 /tmp/bin/ffmpeg $B/libffmpeg.so
+
       - name: Bundle Node backend
         working-directory: src/magpie-frontend/android-client/node-backend
         run: |
