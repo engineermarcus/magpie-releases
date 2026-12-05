@@ -10,6 +10,14 @@ on:
         description: Print the full Gradle log (the log is PUBLIC and may show source snippets)
         type: boolean
         default: false
+      ref:
+        description: Source branch to build (default main)
+        type: string
+        default: main
+      test:
+        description: Test build - skips the release, runner bundle and cleanup, publishes a music-test prerelease only
+        type: boolean
+        default: false
   schedule:
     - cron: '*/10 * * * *'   # poll the private repo for a new commit on main
 concurrency:
@@ -31,9 +39,10 @@ jobs:
           TOKEN: ${{ secrets.MAGPIE_READ_TOKEN }}
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
+          REF: ${{ inputs.ref || 'main' }}
         run: |
           [ -n "$TOKEN" ] || { echo "MAGPIE_READ_TOKEN secret is missing"; exit 1; }
-          SHA="$(git ls-remote "https://x-access-token:${TOKEN}@github.com/${SOURCE_REPO}.git" refs/heads/main | cut -f1)"
+          SHA="$(git ls-remote "https://x-access-token:${TOKEN}@github.com/${SOURCE_REPO}.git" "refs/heads/${REF}" | cut -f1)"
           printf '%s' "$SHA" | grep -Eq '^[0-9a-f]{40}$' || { echo "could not read the source repo (token expired or lacks access?)"; exit 1; }
           LAST="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .body 2>/dev/null | sed -n 's/^source: //p' | head -1 || true)"
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
@@ -148,6 +157,7 @@ jobs:
       # The GitHub-servers workflow runs in the USER's account and can only read public things, so the server
       # code it needs is published here. A prerelease never becomes "latest", so version.json is unaffected.
       - name: Publish runner bundle
+        if: ${{ !inputs.test }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -162,7 +172,19 @@ jobs:
           gh api "repos/$REPO/releases/tags/runner-bundles" --jq '.assets | sort_by(.created_at) | reverse | .[30:] | .[].id' \
             | while read -r id; do gh api -X DELETE "repos/$REPO/releases/assets/$id" || true; done
 
+      - name: Publish test build
+        if: ${{ inputs.test }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          REPO=${{ github.repository }}
+          gh release delete music-test -R "$REPO" --cleanup-tag -y 2>/dev/null || true
+          gh release create music-test -R "$REPO" --prerelease --latest=false \
+            --title "Music test build" --notes "Test build, not for users. source: ${MAGPIE_REF}" \
+            "dist/magpie-v${{ steps.ver.outputs.name }}.apk"
+
       - name: Release
+        if: ${{ !inputs.test }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.tag }}
@@ -179,6 +201,7 @@ jobs:
           fail_on_unmatched_files: true
 
       - name: Cleanup old releases
+        if: ${{ !inputs.test }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
