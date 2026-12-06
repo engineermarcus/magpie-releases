@@ -135,7 +135,9 @@ jobs:
         run: |
           CODE=$((370 + ${{ github.run_number }}))
           echo "code=$CODE" >> $GITHUB_OUTPUT
-          echo "name=$((CODE / 100)).$(printf '%02d' $((CODE % 100)))" >> $GITHUB_OUTPUT
+          NAME="$((CODE / 100)).$(printf '%02d' $((CODE % 100)))"
+          [ -f src/VERSION ] && NAME="$(tr -d '[:space:]' < src/VERSION)"
+          echo "name=$NAME" >> $GITHUB_OUTPUT
 
       - name: Build release APKs
         working-directory: src/magpie-frontend/android-client
