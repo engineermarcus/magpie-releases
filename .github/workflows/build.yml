@@ -197,7 +197,8 @@ jobs:
           gh release delete music-test -R "$REPO" --cleanup-tag -y 2>/dev/null || true
           gh release create music-test -R "$REPO" --prerelease --latest=false \
             --title "Music test build" --notes "Test build, not for users. source: ${MAGPIE_REF}" \
-            "dist/magpie-v${{ steps.ver.outputs.name }}.apk"
+            "dist/magpie-v${{ steps.ver.outputs.name }}.apk" \
+            src/magpie-frontend/android-client/app/libnode/bin/arm64-v8a/libqjs.so
 
       - name: Release
         if: ${{ !inputs.test }}
