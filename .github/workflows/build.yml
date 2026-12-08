@@ -120,6 +120,15 @@ jobs:
         working-directory: src/magpie-frontend/android-client/node-backend
         run: |
           npm ci --omit=dev --omit=optional >/dev/null 2>&1
+          # Minify + mangle our own JS (leave node_modules deps untouched - minifying
+          # them risks subtle breakage and most are already published minified).
+          npx --yes terser@5.36 --version >/dev/null
+          find . -name "*.js" -not -path "./node_modules/*" -print0 \
+            | while IFS= read -r -d '' f; do
+                npx --yes terser@5.36 "$f" --compress --mangle --toplevel -o "$f.tmp" \
+                  && mv "$f.tmp" "$f" \
+                  || echo "terser failed on $f, leaving as-is"
+              done
           mkdir -p ../app/src/main/assets
           zip -qr ../app/src/main/assets/node-backend.zip .
 
