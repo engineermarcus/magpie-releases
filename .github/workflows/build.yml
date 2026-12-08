@@ -54,6 +54,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       MAGPIE_REF: ${{ needs.check.outputs.sha }}
+      IS_TEST: ${{ (inputs.test || (inputs.ref != '' && inputs.ref != 'main')) && 'true' || 'false' }}
     steps:
       - name: Checkout private source
         uses: actions/checkout@v4
@@ -122,12 +123,13 @@ jobs:
           npm ci --omit=dev --omit=optional >/dev/null 2>&1
           # Minify + mangle our own JS (leave node_modules deps untouched - minifying
           # them risks subtle breakage and most are already published minified).
-          npx --yes terser@5.36 --version >/dev/null
+          npm i --prefix /tmp/t --no-audit --no-fund terser@5.36.0 >/dev/null 2>&1
+          T=/tmp/t/node_modules/.bin/terser
           find . -name "*.js" -not -path "./node_modules/*" -print0 \
             | while IFS= read -r -d '' f; do
-                npx --yes terser@5.36 "$f" --compress --mangle --toplevel -o "$f.tmp" \
+                "$T" "$f" --compress --mangle -o "$f.tmp" </dev/null 2>/dev/null \
                   && mv "$f.tmp" "$f" \
-                  || echo "terser failed on $f, leaving as-is"
+                  || { rm -f "$f.tmp"; echo "terser skipped a file"; }
               done
           mkdir -p ../app/src/main/assets
           zip -qr ../app/src/main/assets/node-backend.zip .
@@ -184,7 +186,7 @@ jobs:
       # The GitHub-servers workflow runs in the USER's account and can only read public things, so the server
       # code it needs is published here. A prerelease never becomes "latest", so version.json is unaffected.
       - name: Publish runner bundle
-        if: ${{ !inputs.test }}
+        if: ${{ env.IS_TEST != 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -200,7 +202,7 @@ jobs:
             | while read -r id; do gh api -X DELETE "repos/$REPO/releases/assets/$id" || true; done
 
       - name: Publish test build
-        if: ${{ inputs.test }}
+        if: ${{ env.IS_TEST == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -212,7 +214,7 @@ jobs:
             src/magpie-frontend/android-client/app/libnode/bin/arm64-v8a/libqjs.so
 
       - name: Release
-        if: ${{ !inputs.test }}
+        if: ${{ env.IS_TEST != 'true' }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.tag }}
@@ -229,12 +231,12 @@ jobs:
           fail_on_unmatched_files: true
 
       - name: Cleanup old releases
-        if: ${{ !inputs.test }}
+        if: ${{ env.IS_TEST != 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           REPO=${{ github.repository }}
-          gh api "repos/${REPO}/releases?per_page=100" --jq ".[] | select(.tag_name != \"${tag}\" and .tag_name != \"runner-bundles\") | \"\(.id) \(.tag_name)\"" | while read -r id old; do
+          gh api "repos/${REPO}/releases?per_page=100" --jq ".[] | select(.tag_name != \"${tag}\" and .tag_name != \"runner-bundles\" and .tag_name != \"music-test\") | \"\(.id) \(.tag_name)\"" | while read -r id old; do
             [ -n "$id" ] || continue
             gh api -X DELETE "repos/${REPO}/releases/${id}" || true
             gh api -X DELETE "repos/${REPO}/git/refs/tags/${old}" 2>/dev/null || true
