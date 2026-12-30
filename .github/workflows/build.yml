@@ -185,8 +185,8 @@ jobs:
 
       # The GitHub-servers workflow runs in the USER's account and can only read public things, so the server
       # code it needs is published here. A prerelease never becomes "latest", so version.json is unaffected.
+      # Test builds need it too, or their GitHub servers fail with a 404.
       - name: Publish runner bundle
-        if: ${{ env.IS_TEST != 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
