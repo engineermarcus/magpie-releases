@@ -1,0 +1,31 @@
+name: Publish runner bundle only
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Source commit in engineermarcus/magpie
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: engineermarcus/magpie
+          ref: ${{ inputs.ref }}
+          token: ${{ secrets.MAGPIE_READ_TOKEN }}
+          path: src
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ inputs.ref }}
+        run: |
+          echo "$REF" | grep -Eq '^[0-9a-f]{40}$'
+          tar -czf "magpie-runner-$REF.tar.gz" -C src --exclude=node_modules --exclude=__pycache__ \
+            runner magpie-frontend/android-client/node-backend magpie-frontend/android-client/app/src/main/python
+          gh release upload runner-bundles "magpie-runner-$REF.tar.gz" -R "$GITHUB_REPOSITORY" --clobber
